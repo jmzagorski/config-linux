@@ -32,11 +32,5 @@
 	algorithm = histogram
 	submodule = log
 
-[includeIf "hasconfig:remote.*.url:https://github.com/**"]
-	path = ~/.gitconfig-personal
-
-[includeIf "hasconfig:remote.*.url:https://**dev.azure.com/**"]
-	path = ~/.gitconfig-parker
-
 [status]
 	submoduleSummary = true

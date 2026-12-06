@@ -38,3 +38,24 @@ function git_renameall() {
 	# Reset the upstream branch for the new_name local branch
 	git push $remote -u $new_name
 }
+
+function gc_pr() {
+	git commit --no-gpg-sign "$@"
+}
+
+function gc_re() {
+    git commit \
+      --file "$(git rev-parse --git-path COMMIT_EDITMSG)" \
+      --cleanup=strip \
+      "$@"
+}
+
+function gi_me() {
+	git init "$@" &&
+	git config --local include.path ~/.gitconfig-personal
+}
+
+function gi_ph() {
+	git init "$@" &&
+	git config --local include.path ~/.gitconfig-parker
+}
