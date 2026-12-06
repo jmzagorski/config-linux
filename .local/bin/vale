@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -u
+
+docker_args=(
+    run
+    --rm
+    -i
+    -v "$PWD:/work"
+    -v "/tmp:/tmp"
+    -w /work
+)
+
+vale_args=("$@")
+
+# Use the project's .vale.ini when it is in the current working directory.
+if [ -f "$PWD/.vale.ini" ]; then
+    vale_args=(--config=/work/.vale.ini "${vale_args[@]}")
+fi
+
+docker "${docker_args[@]}" jdkato/vale "${vale_args[@]}"

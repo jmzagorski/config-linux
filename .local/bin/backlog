@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${BACKLOG_AZDO_PAT:?Set BACKLOG_AZDO_PAT before running backlog.}"
+
+dir="${BACKLOG_CWD:-$PWD}"
+abs_dir="$(cd -- "$dir" && pwd -P)"
+
+# Azure DevOps PAT authentication: Base64 of ":<PAT>"
+basic_auth="$(
+  printf ':%s' "$BACKLOG_AZDO_PAT" |
+    base64 |
+    tr -d '\r\n'
+)"
+
+exec docker run -it --rm \
+  -e GIT_TERMINAL_PROMPT=0 \
+  -e GIT_CONFIG_COUNT=1 \
+  -e GIT_CONFIG_KEY_0='http.https://dev.azure.com/.extraheader' \
+  -e GIT_CONFIG_VALUE_0="AUTHORIZATION: Basic $basic_auth" \
+  -v "$abs_dir:/app" \
+  -w /app \
+  bin/backlog "$@"

@@ -59,3 +59,19 @@ function gi_ph() {
 	git init "$@" &&
 	git config --local include.path ~/.gitconfig-parker
 }
+
+function pandoc() {
+	docker run -it --rm -v $PWD:/data --user "$(id -u):$(id -g)" pandoc/latex "$@"
+}
+
+function toilet() {
+	docker run --rm bin/toliet "$@"
+}
+
+function pwsh() {
+	docker run -it \
+		-v "$PWD:/workspace" \
+		-w /workspace \
+		-u "${UID}:${GID}" \
+		bin/powershell:local
+}

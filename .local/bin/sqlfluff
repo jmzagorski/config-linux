@@ -1,3 +1,33 @@
- #!/usr/bin/env bash
+#!/usr/bin/env bash
+set -u
 
-exec docker run -i --rm -v "$(pwd):/sql" sqlfluff/sqlfluff "$@"
+host_root="$PWD"
+container_root="/sql"
+
+docker_args=(
+    run
+    --rm
+    -i
+    -v "$host_root:$container_root"
+    -v "/tmp:/tmp:ro"
+    --user "$(id -u):$(id -g)"
+    -w "$container_root"
+)
+
+sqlfluff_args=()
+
+# translate any host paths to the container root
+for arg in "$@"; do
+    case "$arg" in
+        "$host_root"/*)
+            sqlfluff_args+=("$container_root/${arg#"$host_root"/}")
+            ;;
+        *)
+            sqlfluff_args+=("$arg")
+            ;;
+    esac
+done
+
+exec docker "${docker_args[@]}" \
+    sqlfluff/sqlfluff:latest \
+    "${sqlfluff_args[@]}"

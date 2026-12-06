@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+docker run -it \
+	-v "$PWD:/workspace" \
+	-v copilot-config:/home/copilot/.config \
+	--user "$(id -u):$(id -g)" \
+	bin/copilot "$@"

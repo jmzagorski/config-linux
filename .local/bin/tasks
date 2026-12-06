@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# List Backlog.md tasks across projects in backlog order:
+#   1. In Progress
+#   2. To Do
+#   3. Other non-completed statuses
+# Within each status, tasks are ordered by created_date ascending.
+#
+# Usage:
+#   bltasks [status] [project-root]
+#
+# Examples:
+#   bltasks
+#   bltasks ~/Projects
+#   bltasks "In Progress" ~/Projects
+#   bltasks "To Do" ~/Projects
+
+set -euo pipefail
+
+DEFAULT_ROOT="."
+
+# If the first argument is a directory, treat it as the project root.
+# Otherwise, treat it as the status filter.
+if [[ $# -ge 1 && -d "$1" ]]; then
+  STATUS=""
+  PROJECT_ROOT="$1"
+else
+  STATUS="${1:-}"
+  PROJECT_ROOT="${2:-$DEFAULT_ROOT}"
+fi
+
+if [[ ! -d "$PROJECT_ROOT" ]]; then
+  echo "Error: project root does not exist: $PROJECT_ROOT" >&2
+  exit 1
+fi
+
+# Normalize the root path so printed paths are relative and consistent.
+PROJECT_ROOT="$(cd -- "$PROJECT_ROOT" && pwd -P)"
+
+# Prevent tab/newline characters from breaking record sorting or table output.
+clean_field() {
+  local value="$1"
+  value="${value//$'\t'/ }"
+  value="${value//$'\r'/ }"
+  value="${value//$'\n'/ }"
+  printf '%s' "$value"
+}
+
+# Read a simple scalar YAML front-matter field.
+# Handles optional single/double quotes, inline comments, CRLF, and whitespace.
+get_frontmatter_value() {
+  local key="$1"
+  local file="$2"
+
+  sed -nE \
+    "s/^[[:space:]]*${key}:[[:space:]]*[\"']?([^\"'#]+)[\"']?([[:space:]]*#.*)?[[:space:]]*$/\1/p" \
+    "$file" |
+    head -n 1 |
+    tr -d '\r' |
+    sed -E 's/^[[:space:]]+|[[:space:]]+$//g'
+}
+
+records="$(
+  find "$PROJECT_ROOT" \
+    -type f \
+    -path '*/.backlog/tasks/*.md' \
+    -print0 |
+  while IFS= read -r -d '' task_file; do
+    task_status="$(get_frontmatter_value "status" "$task_file")"
+    [[ -z "$task_status" ]] && continue
+
+    # With no status filter, show every non-completed task.
+    if [[ -z "$STATUS" ]]; then
+      [[ "$task_status" =~ ^([Dd]one|[Cc]ompleted)$ ]] && continue
+    # With a status filter, require an exact case-insensitive match.
+    elif [[ "${task_status,,}" != "${STATUS,,}" ]]; then
+      continue
+    fi
+
+    # Sort statuses in normal backlog priority order.
+    case "${task_status,,}" in
+      "in progress") status_rank=1 ;;
+      "to do")       status_rank=2 ;;
+      *)             status_rank=3 ;;
+    esac
+
+    # Backlog.md stores this as: yyyy-mm-dd HH:MM
+    # Missing dates sort last within their status.
+    created_date="$(get_frontmatter_value "created_date" "$task_file")"
+    [[ -z "$created_date" ]] && created_date="9999-12-31 23:59"
+
+    # Expected task path:
+    # .../<project>/.backlog/tasks/<task>.md
+    project_dir="$(dirname "$(dirname "$(dirname "$task_file")")")"
+    project_name="$(basename "$project_dir")"
+    relative_project_dir="${project_dir#"$PROJECT_ROOT"/}"
+    task_name="$(basename "$task_file" .md)"
+
+	# Ignore generated/subtask files ending in a decimal suffix:
+	# task-001.02, task-001.03, task-002.01, etc.
+	[[ "$task_name" =~ ^task-[0-9]+\.[0-9]+([[:space:]]|$) ]] && continue
+
+    # Hidden sort fields:
+    #   1. Status rank
+    #   2. Created date
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$status_rank" \
+      "$created_date" \
+      "$(clean_field "$project_name")" \
+      "$(clean_field "$task_status")" \
+      "$(clean_field "$relative_project_dir")" \
+      "$(clean_field "$task_name")"
+  done |
+  sort -t $'\t' -k1,1n -k2,2 -k3,3 -k6,6
+)"
+
+printf '%-22s %-16s %-20s %-36s %s\n' \
+  "PROJECT" "STATUS" "CREATED" "PATH" "TASK"
+
+printf '%-22s %-16s %-20s %-36s %s\n' \
+  "----------------------" \
+  "----------------" \
+  "----------------" \
+  "------------------------------------" \
+  "----------------------------------------"
+
+if [[ -n "$records" ]]; then
+  while IFS=$'\t' read -r \
+    status_rank created_date project_name task_status relative_project_dir task_name
+  do
+    # Do not show the placeholder used for missing creation dates.
+    [[ "$created_date" == "9999-12-31 23:59" ]] && created_date="—"
+
+    printf '%-22s %-16s %-20s %-36s %s\n' \
+      "$project_name" \
+      "$task_status" \
+      "$created_date" \
+      "$relative_project_dir" \
+      "$task_name"
+  done <<< "$records"
+else
+  echo "No matching tasks found."
+fi
